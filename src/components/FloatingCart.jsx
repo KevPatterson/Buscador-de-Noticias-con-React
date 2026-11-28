@@ -36,6 +36,8 @@ const FloatingCart = ({
   hasPendingExtraction = false,
   incluirResumenes = false,
   onChangeIncluirResumenes,
+  usarPlantillaDiario = false,
+  onChangeUsarPlantillaDiario,
   onGenerate,
   onClearSelection,
 }) => {
@@ -101,7 +103,7 @@ const FloatingCart = ({
           gap: { xs: 0.85, sm: 1.4 },
         }}
       >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
           <Badge
             badgeContent={selectedCount}
             color="secondary"
@@ -148,6 +150,32 @@ const FloatingCart = ({
               sx={{ ml: 0 }}
             />
           )}
+
+          <Tooltip title="Aplica la plantilla del boletín diario con sumario, encabezado y pie">
+            <FormControlLabel
+              control={
+                <Checkbox
+                  size="small"
+                  checked={usarPlantillaDiario}
+                  onChange={(event) => onChangeUsarPlantillaDiario?.(event.target.checked)}
+                  sx={{ py: 0.25 }}
+                />
+              }
+              label={
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{
+                    fontFamily: '"IBM Plex Mono", monospace',
+                    fontSize: { xs: '0.62rem', sm: '0.68rem' },
+                  }}
+                >
+                  Plantilla diario
+                </Typography>
+              }
+              sx={{ ml: 0 }}
+            />
+          </Tooltip>
         </Box>
 
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6, width: { xs: '100%', sm: 'auto' } }}>

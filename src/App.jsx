@@ -5,7 +5,6 @@ import Snackbar from '@mui/material/Snackbar';
 import { Button, Container, Typography } from '@mui/material';
 import { saveAs } from 'file-saver';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Document, HeadingLevel, Packer, Paragraph, TextRun, AlignmentType } from 'docx';
 import BreakingNewsBanner from './components/BreakingNewsBanner.jsx';
 import FloatingCart from './components/FloatingCart.jsx';
 import Formulario from './components/Formulario.jsx';
@@ -18,7 +17,7 @@ import useRSS from './hooks/useRSS.js';
 import useTendencias from './hooks/useTendencias.js';
 import './styles.css';
 import { extractArticle } from './services/extractArticle.js';
-import cleanArticle from './services/cleanArticle.js';
+import { generarBoletinDocx, PLANTILLA_CLASICA, PLANTILLA_DIARIO } from './services/generarBoletin.js';
 
 const CATEGORIAS = [
   { value: 'top', label: 'General' },
@@ -43,6 +42,7 @@ const BUSQUEDAS_RAPIDAS = [
 const HISTORIAL_KEY = 'historial_busquedas';
 const VISTA_KEY = 'vista_preferida';
 const FUENTE_KEY = 'fuente_preferida';
+const PLANTILLA_KEY = 'plantilla_boletin';
 const SCRAPE_API_BASE = (import.meta.env.VITE_SCRAPE_API_BASE_URL || '').replace(/\/$/, '');
 const DEFAULT_REPORT_BLOCKED_DOMAINS = ['news.google.com'];
 const REPORT_BLOCKED_DOMAINS = [
@@ -96,19 +96,6 @@ const DOC_BLOCKLIST = [
   'redaccion central',
   'redacción central',
 ];
-
-const DOCX_FONT = 'Arial';
-const DOCX_BODY_SIZE = 24;
-const DOCX_TITLE_SIZE = 32;
-
-const createDocxTextRun = (text, { bold = false, italic = false, size = DOCX_BODY_SIZE, font = DOCX_FONT } = {}) =>
-  new TextRun({
-    text,
-    bold,
-    italic,
-    size,
-    font,
-  });
 
 const normalizeForCompare = (value = '') =>
   value
@@ -218,6 +205,9 @@ function App() {
   const [isGeneratingReport, setIsGeneratingReport] = useState(false);
   const [reportError, setReportError] = useState('');
   const [incluirResumenes, setIncluirResumenes] = useState(false);
+  const [usarPlantillaDiario, setUsarPlantillaDiario] = useState(
+    () => localStorage.getItem(PLANTILLA_KEY) === PLANTILLA_DIARIO
+  );
   const [tendenciasActivas, setTendenciasActivas] = useState(false);
   const sentinelRef = useRef(null);
   // Evita que dos clics seguidos sobre la misma tarjeta lancen extracciones
@@ -325,6 +315,10 @@ function App() {
 
     localStorage.removeItem(FUENTE_KEY);
   }, [fuenteEspecifica]);
+
+  useEffect(() => {
+    localStorage.setItem(PLANTILLA_KEY, usarPlantillaDiario ? PLANTILLA_DIARIO : PLANTILLA_CLASICA);
+  }, [usarPlantillaDiario]);
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -704,75 +698,10 @@ function App() {
         }
       }
 
-      const children = [
-        new Paragraph({
-          alignment: AlignmentType.CENTER,
-          heading: HeadingLevel.TITLE,
-          spacing: { after: 420 },
-          children: [createDocxTextRun('Boletin de Noticias', { bold: true, size: 34 })],
-        }),
-      ];
-
-      noticiasBoletin.forEach((news, index) => {
-        const title = news.title || `Noticia ${index + 1}`;
-        const content = cleanArticle(news.reportText || 'Sin contenido disponible.');
-        const sourceUrl = news.link || 'Sin URL de fuente';
-
-        children.push(
-          new Paragraph({
-            heading: HeadingLevel.HEADING_1,
-            spacing: { before: 240, after: 140 },
-            children: [createDocxTextRun(title, { bold: true, size: DOCX_TITLE_SIZE })],
-          })
-        );
-
-        // El resumen generado se muestra en cursiva antes del cuerpo.
-        if (news.resumen) {
-          children.push(
-            new Paragraph({
-              spacing: { before: 40, after: 140 },
-              children: [createDocxTextRun(news.resumen, { italic: true, size: DOCX_BODY_SIZE })],
-            })
-          );
-        }
-
-        content.split(/\n{2,}/).forEach((block) => {
-          if (!block.trim()) return;
-          children.push(
-            new Paragraph({
-              spacing: { before: 40, after: 120 },
-              children: [createDocxTextRun(block.trim(), { size: DOCX_BODY_SIZE })],
-            })
-          );
-        });
-
-        children.push(
-          new Paragraph({
-            spacing: { before: 80, after: 280 },
-            children: [
-              createDocxTextRun('Fuente: ', { bold: true, size: DOCX_BODY_SIZE }),
-              new TextRun({
-                text: sourceUrl,
-                style: 'Hyperlink',
-                font: DOCX_FONT,
-                size: DOCX_BODY_SIZE,
-              }),
-            ],
-          })
-        );
+      const { blob, nombreArchivo } = await generarBoletinDocx(noticiasBoletin, {
+        plantilla: usarPlantillaDiario ? PLANTILLA_DIARIO : PLANTILLA_CLASICA,
       });
-
-      const doc = new Document({
-        sections: [
-          {
-            properties: {},
-            children,
-          },
-        ],
-      });
-
-      const blob = await Packer.toBlob(doc);
-      saveAs(blob, 'Boletin_Noticias.docx');
+      saveAs(blob, nombreArchivo);
     } catch (error) {
       const message = error?.message || 'No se pudo generar el documento.';
       setReportError(message);
@@ -897,6 +826,8 @@ function App() {
           hasPendingExtraction={hasPendingExtraction}
           incluirResumenes={incluirResumenes}
           onChangeIncluirResumenes={setIncluirResumenes}
+          usarPlantillaDiario={usarPlantillaDiario}
+          onChangeUsarPlantillaDiario={setUsarPlantillaDiario}
           onGenerate={() => handleGenerateReport(selectedNews)}
           onClearSelection={() => setSelectedNews([])}
         />
