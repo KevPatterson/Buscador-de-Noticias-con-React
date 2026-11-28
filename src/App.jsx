@@ -44,14 +44,6 @@ const VISTA_KEY = 'vista_preferida';
 const FUENTE_KEY = 'fuente_preferida';
 const PLANTILLA_KEY = 'plantilla_boletin';
 const SCRAPE_API_BASE = (import.meta.env.VITE_SCRAPE_API_BASE_URL || '').replace(/\/$/, '');
-const DEFAULT_REPORT_BLOCKED_DOMAINS = ['news.google.com'];
-const REPORT_BLOCKED_DOMAINS = [
-  ...DEFAULT_REPORT_BLOCKED_DOMAINS,
-  ...(import.meta.env.VITE_REPORT_BLOCKED_DOMAINS || '')
-    .split(',')
-    .map((item) => item.trim().toLowerCase())
-    .filter(Boolean),
-];
 const DOC_BLOCKLIST = [
   'do not process my personal information',
   'personal data processing opt outs',
@@ -129,23 +121,6 @@ const mapConLimite = async (items = [], limite = 4, fn) => {
   const cantidad = Math.min(Math.max(limite, 1), items.length);
   await Promise.all(Array.from({ length: cantidad }, () => trabajador()));
   return resultados;
-};
-
-const getHostname = (value = '') => {
-  if (!value) return '';
-
-  try {
-    return new URL(value).hostname.toLowerCase();
-  } catch {
-    return '';
-  }
-};
-
-const isBlockedReportDomain = (url = '') => {
-  const host = getHostname(url);
-  if (!host) return false;
-
-  return REPORT_BLOCKED_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
 };
 
 // Genera resumenes con IA por lotes de 3 (opcional, solo si el usuario lo pide).
@@ -683,15 +658,9 @@ function App() {
         });
       });
 
-      const filteredNews = uniqueNews.filter((news) => !isBlockedReportDomain(news.link || ''));
-
-      if (filteredNews.length === 0) {
-        throw new Error('Todas las noticias seleccionadas pertenecen a dominios excluidos del boletin.');
-      }
-
-      let noticiasBoletin = filteredNews;
+      let noticiasBoletin = uniqueNews;
       if (incluirResumenes) {
-        const resultado = await agregarResumenes(filteredNews);
+        const resultado = await agregarResumenes(uniqueNews);
         noticiasBoletin = resultado.items;
         if (resultado.conResumen === 0) {
           setReportError('No se pudieron generar resumenes; el boletin se genero sin ellos.');
