@@ -170,7 +170,7 @@ const FloatingCart = ({
                     fontSize: { xs: '0.62rem', sm: '0.68rem' },
                   }}
                 >
-                  Plantilla diario
+                  Plantilla banco
                 </Typography>
               }
               sx={{ ml: 0 }}
