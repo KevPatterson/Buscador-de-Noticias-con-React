@@ -12,14 +12,12 @@ import {
   HorizontalPositionAlign,
   HorizontalPositionRelativeFrom,
   ImageRun,
-  InternalHyperlink,
   LineRuleType,
   PageBreak,
   PageNumber,
   Packer,
   Paragraph,
-  SimpleField,
-  TabStopType,
+  TableOfContents,
   TextRun,
   TextWrappingType,
   VerticalPositionAlign,
@@ -43,7 +41,6 @@ const DIARIO_TAMANO_TITULO = 24;
 const DIARIO_TAMANO_CUERPO = 22;
 const DIARIO_TAMANO_SUMARIO = 20;
 const DIARIO_TAMANO_PIE = 28;
-const DIARIO_TAB_STOP = 8504;
 
 const ARCHIVOS_PLANTILLA = {
   cabeceraPrimera: 'cabecera-primera.jpg',
@@ -51,6 +48,9 @@ const ARCHIVOS_PLANTILLA = {
   piePrimera: 'pie-primera.jpg',
   pieRestante: 'pie-restante.jpg',
 };
+
+// Ancla compartida por el sumario y los titulos para que Word regenere los enlaces.
+const anclaNoticia = (indice) => `noticia_${indice + 1}`;
 
 const crearRunClasica = (text, { bold = false, italic = false, size = CLASICA_CUERPO, font = CLASICA_FUENTE } = {}) =>
   new TextRun({ text, bold, italic, size, font });
@@ -128,6 +128,12 @@ export const construirDocumentoClasico = (noticias = []) => {
       spacing: { after: 420 },
       children: [crearRunClasica('Boletin de Noticias', { bold: true, size: 34 })],
     }),
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 240 },
+      children: [crearRunClasica('SUMARIO', { bold: true, size: CLASICA_TITULO })],
+    }),
+    crearSumario(noticias),
   ];
 
   noticias.forEach((news, index) => {
@@ -139,7 +145,11 @@ export const construirDocumentoClasico = (noticias = []) => {
       new Paragraph({
         heading: HeadingLevel.HEADING_1,
         spacing: { before: 240, after: 140 },
-        children: [crearRunClasica(title, { bold: true, size: CLASICA_TITULO })],
+        children: [
+          new BookmarkStart(anclaNoticia(index), index + 1),
+          crearRunClasica(title, { bold: true, size: CLASICA_TITULO }),
+          new BookmarkEnd(index + 1),
+        ],
       })
     );
 
@@ -179,6 +189,7 @@ export const construirDocumentoClasico = (noticias = []) => {
   });
 
   return new Document({
+    features: { updateFields: true },
     sections: [{ properties: {}, children }],
   });
 };
@@ -270,29 +281,19 @@ const crearPieSimple = (imagenes = {}) =>
     ],
   });
 
-const crearParrafoSumario = (noticias = []) =>
-  noticias.map((noticia, index) => {
-    const anchor = `noticia_${index + 1}`;
-    const paginaEstimada = String(index + 2);
-
-    return new Paragraph({
-      spacing: { line: 276, lineRule: LineRuleType.AUTO, after: 0 },
-      tabStops: [{ type: TabStopType.RIGHT, position: DIARIO_TAB_STOP }],
-      children: [
-        new InternalHyperlink({
-          anchor,
-          children: [
-            crearRun(noticia.title || `Noticia ${index + 1}`, {
-              color: DIARIO_ENLACE,
-              size: DIARIO_TAMANO_SUMARIO,
-              underline: true,
-            }),
-            crearRun('\t', { size: DIARIO_TAMANO_SUMARIO }),
-            new SimpleField(` PAGEREF ${anchor} \\h `, paginaEstimada),
-          ],
-        }),
-      ],
-    });
+// Campo TOC real: las entradas en caché hacen visible el sumario de inmediato y
+// el marcador dirty obliga a Word a recalcularlo al abrir el documento.
+const crearSumario = (noticias = []) =>
+  new TableOfContents('Sumario', {
+    headingStyleRange: '1-3',
+    hyperlink: true,
+    beginDirty: true,
+    cachedEntries: noticias.map((noticia, indice) => ({
+      title: noticia.title || `Noticia ${indice + 1}`,
+      level: 1,
+      page: indice + 2,
+      href: anclaNoticia(indice),
+    })),
   });
 
 const crearBloqueInstitucional = () => {
@@ -351,14 +352,14 @@ const crearBloqueInstitucional = () => {
 
 export const construirDocumentoDiario = (noticias = [], imagenes = {}) => {
   const children = [
-    ...crearParrafoSumario(noticias),
+    crearSumario(noticias),
     new Paragraph({ children: [new PageBreak()] }),
   ];
 
   noticias.forEach((noticia, index) => {
     const title = noticia.title || `Noticia ${index + 1}`;
     const content = obtenerTextoArticulo(noticia);
-    const anchor = `noticia_${index + 1}`;
+    const anchor = anclaNoticia(index);
 
     children.push(
       new Paragraph({
